@@ -1,0 +1,59 @@
+{
+  "manifest_version": 3,
+  "name": "Miniblox Patcher v2",
+  "version": "1.0",
+  "description": "Adds Stats View and customizable Block Highlight.",
+  "permissions": [
+    "storage",
+    "scripting",
+    "activeTab"
+  ],
+  "host_permissions": [
+    "https://miniblox.io/*",
+    "https://blockcraft.online/*",
+    "https://miniblox.online/*",
+    "https://miniblox.org/*",
+    "https://storyhall.site/*",
+    "https://mathnest.space/*",
+    "https://classcraft.pro/*"
+  ],
+  "content_scripts": [
+    {
+      "matches": [
+        "https://miniblox.io/*",
+        "https://blockcraft.online/*",
+        "https://miniblox.online/*",
+        "https://miniblox.org/*",
+        "https://storyhall.site/*",
+        "https://mathnest.space/*",
+        "https://classcraft.pro/*"
+      ],
+      "js": [
+        "content.js"
+      ],
+      "run_at": "document_start"
+    }
+  ],
+  "action": {
+    "default_icon": "icon.png"
+  },
+  "icons": {
+    "128": "icon.png"
+  },
+  "web_accessible_resources": [
+    {
+      "resources": [
+        "inject.js"
+      ],
+      "matches": [
+        "https://miniblox.io/*",
+        "https://blockcraft.online/*",
+        "https://miniblox.online/*",
+        "https://miniblox.org/*",
+        "https://storyhall.site/*",
+        "https://mathnest.space/*",
+        "https://classcraft.pro/*"
+      ]
+    }
+  ]
+}
