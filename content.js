@@ -1,6 +1,5 @@
-// Miniblox Stats View + Block Highlight Content Script
+// Miniblox Stats View Content Script
 
-// Inject the page-context implementation.
 const script = document.createElement("script");
 script.src = chrome.runtime.getURL("inject.js");
 script.onload = () => script.remove();
@@ -9,8 +8,8 @@ script.onload = () => script.remove();
 function updateSwitchUI(row, enabled) {
     const button = row.querySelector('button[role="switch"], [role="switch"]');
     if (!button) return;
-    button.setAttribute('aria-checked', enabled ? 'true' : 'false');   
-    button.style.backgroundColor = enabled ? '#1c452d' : '#742a2a';
+    button.setAttribute('aria-checked', enabled ? 'true' : 'false');
+    button.style.backgroundColor = enabled ? '#124a28' : '#511111';
     button.style.justifyContent = enabled ? 'flex-start' : 'flex-end';
     const label = button.children[0];
     if (label) {
@@ -153,7 +152,6 @@ function createColorPalette(storageKey, onChange) {
 
 function cleanClonedRow(row, suffix) {
     stripReactInternals(row);
-
     const elementsWithId = row.querySelectorAll('[id]');
     elementsWithId.forEach(el => {
         el.id = el.id + '_' + suffix;
@@ -167,261 +165,402 @@ function cleanClonedRow(row, suffix) {
     });
 }
 
-function getExperimentalSection() {
+function setupClonedButton(button, storageKey) {
+    if (!button) return;
+    button.style.transition = 'background-color 0.15s ease, justify-content 0.15s ease';
+
+    button.addEventListener('mouseenter', () => {
+        const isCurrentlyEnabled = localStorage.getItem(storageKey) !== "false";
+        button.style.backgroundColor = isCurrentlyEnabled ? '#22543d' : '#9b2c2c'; // green.700 / red.700
+    });
+    
+    button.addEventListener('mouseleave', () => {
+        const isCurrentlyEnabled = localStorage.getItem(storageKey) !== "false";
+        button.style.backgroundColor = isCurrentlyEnabled ? '#1c452d' : '#742a2a'; // green.800 / red.800
+    });
+}
+
+function injectStatsBlockHighlightSettings() {
     const headings = document.querySelectorAll('h2, h3, h1, .chakra-heading, [class*="Heading"]');
+    let experimentalHeading = null;
     for (const h of headings) {
-        if (h.textContent.trim().toUpperCase() === "EXPERIMENTAL") return h.parentElement;
-    }
-    return null;
-}
-
-function createSettingsSection() {
-    const experimentalSection = getExperimentalSection();
-    if (!experimentalSection) return null;
-
-    let section = document.getElementById("statsBlockHighlightSection");
-    if (!section) {
-        section = experimentalSection.cloneNode(true);
-        section.id = "statsBlockHighlightSection";
-
-        const heading = section.querySelector('h2, h3, h1, .chakra-heading, [class*="Heading"]');
-        if (heading) heading.textContent = "EXTRA";
-
-        const options = section.querySelector('.chakra-stack, [class*="chakra-stack"], div:nth-child(2)');
-        if (options) options.innerHTML = "";
-
-        experimentalSection.insertAdjacentElement("afterend", section);
-    }
-    return section;
-}
-
-function getOptionsContainer(section) {
-    return section && section.querySelector('.chakra-stack, [class*="chakra-stack"], div:nth-child(2)');
-}
-
-function getOriginalOptionRow(experimentalSection) {
-    return experimentalSection.querySelector('.chakra-stack > div, [class*="chakra-stack"] > div, div:nth-child(2) > div');
-}
-
-function ensureToggleRow(container, template, rowId, labelText, storageKey, defaultValue = true) {
-    let row = document.getElementById(rowId);
-    const getValue = () => {
-        const stored = localStorage.getItem(storageKey);
-        return stored === null ? defaultValue : stored === "true";
-    };
-
-    if (!row) {
-        row = template.cloneNode(true);
-        row.id = rowId;
-        cleanClonedRow(row, rowId);
-
-        const button = row.querySelector('button[role="switch"], [role="switch"]');
-        if (button) {
-            button.addEventListener("mouseenter", () => {
-                button.style.backgroundColor = getValue() ? "#22543d" : "#9b2c2c";
-            });
-            button.addEventListener("mouseleave", () => {
-                button.style.backgroundColor = getValue() ? "#1c452d" : "#742a2a";
-            });
+        if (h.textContent.trim().toUpperCase() === 'EXPERIMENTAL') {
+            experimentalHeading = h;
+            break;
         }
+    }
+    
+    if (!experimentalHeading) return;
+    
+    const experimentalSection = experimentalHeading.parentElement;
+    if (!experimentalSection) return;
+    
+    const extraId = 'extraSettingsSection';
+    let extraSection = document.getElementById(extraId);
+    
+    const originalOptionRow = experimentalSection.querySelector('.chakra-stack > div, [class*="chakra-stack"] > div, div:nth-child(2) > div');
+    if (!originalOptionRow) return;
 
-        const texts = row.querySelectorAll("span, p, div");
+    if (!extraSection) {
+        extraSection = experimentalSection.cloneNode(true);
+        extraSection.id = extraId;
+        
+        const cloneHeading = extraSection.querySelector('h2, h3, h1, .chakra-heading, [class*="Heading"]');
+        if (cloneHeading) {
+            cloneHeading.textContent = 'EXTRA';
+        }
+        
+        const optionsContainer = extraSection.querySelector('.chakra-stack, [class*="chakra-stack"], div:nth-child(2)');
+        if (optionsContainer) {
+            optionsContainer.innerHTML = '';
+        }
+        experimentalSection.insertAdjacentElement('afterend', extraSection);
+    }
+    
+    const optionsContainer = extraSection.querySelector('.chakra-stack, [class*="chakra-stack"], div:nth-child(2)');
+    if (!optionsContainer) return;
+    
+    function ensureOptionRow(rowId, labelText, storageKey, suffix, defaultVal = true) {
+        let row = document.getElementById(rowId);
+        
+        const getVal = () => {
+            const stored = localStorage.getItem(storageKey);
+            if (stored === null) return defaultVal;
+            return stored === "true";
+        };
+        const currentEnabled = getVal();
+        
+        if (row) {
+            const button = row.querySelector('button[role="switch"], [role="switch"]');
+            if (button && (button.getAttribute('aria-checked') === 'true') !== currentEnabled) {
+                updateSwitchUI(row, currentEnabled);
+            }
+        } else {
+            row = originalOptionRow.cloneNode(true);
+            row.id = rowId;
+            cleanClonedRow(row, suffix);
+            
+            const button = row.querySelector('button[role="switch"], [role="switch"]');
+            if (button) setupClonedButton(button, storageKey);
+            
+            const texts = row.querySelectorAll('span, p, div');
+            for (const el of texts) {
+                if (el.children.length === 0 && el.textContent.trim() !== '') {
+                    el.textContent = labelText;
+                    break;
+                }
+            }
+            
+            row.style.cursor = 'pointer';
+            row.addEventListener('click', (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                const enabled = getVal();
+                localStorage.setItem(storageKey, !enabled ? "true" : "false");
+                updateSwitchUI(row, !enabled);
+                window.postMessage({ type: "MINIBLOX_PLAY_SOUND", sound: "random.click" }, "*");
+                window.postMessage({ type: "MINIBLOX_REFRESH_BLOCK_HIGHLIGHT" }, "*");
+            });
+            updateSwitchUI(row, currentEnabled);
+            optionsContainer.appendChild(row);
+        }
+    }
+    
+    function ensureColorPaletteRow(rowId, labelText, storageKey, suffix) {
+        let row = document.getElementById(rowId);
+        if (row) {
+            const palette = row.querySelector('[data-color-palette]');
+            if (palette && typeof palette.refreshUI === 'function') {
+                palette.refreshUI();
+            }
+        } else {
+            row = originalOptionRow.cloneNode(true);
+            row.id = rowId;
+            cleanClonedRow(row, suffix);
+            
+            const switchBtn = row.querySelector('button[role="switch"], [role="switch"]');
+            if (switchBtn) {
+                const controlContainer = switchBtn.parentElement;
+                if (controlContainer) {
+                    controlContainer.innerHTML = '';
+                    const palette = createColorPalette(storageKey);
+                    palette.setAttribute('data-color-palette', '');
+                    controlContainer.appendChild(palette);
+                }
+            }
+            
+            const texts = row.querySelectorAll('span, p, div');
+            for (const el of texts) {
+                if (el.children.length === 0 && el.textContent.trim() !== '') {
+                    el.textContent = labelText;
+                    break;
+                }
+            }
+            
+            row.style.cursor = 'default';
+            optionsContainer.appendChild(row);
+        }
+    }
+
+    function createFallbackSliderRow(originalOptionRow, rowId, labelText, storageKey, suffix, min, max, defaultValue, valueFormat, step = 1) {
+        const row = originalOptionRow.cloneNode(true);
+        row.id = rowId;
+        cleanClonedRow(row, suffix);
+        
+        const texts = row.querySelectorAll('span, p, div');
         for (const el of texts) {
-            if (el.children.length === 0 && el.textContent.trim() !== "") {
+            if (el.children.length === 0 && el.textContent.trim() !== '') {
                 el.textContent = labelText;
                 break;
             }
         }
-
-        row.style.cursor = "pointer";
-        row.addEventListener("click", (e) => {
-            e.preventDefault();
-            e.stopPropagation();
-            const next = !getValue();
-            localStorage.setItem(storageKey, String(next));
-            updateSwitchUI(row, next);
-
-            if (storageKey === "miniblox_blockhighlight") {
-                window.postMessage({ type: "MINIBLOX_REFRESH_BLOCK_HIGHLIGHT" }, "*");
+        
+        const switchBtn = row.querySelector('button[role="switch"], [role="switch"]');
+        if (!switchBtn) return null;
+        
+        const controlContainer = switchBtn.parentElement;
+        if (!controlContainer) return null;
+        
+        controlContainer.innerHTML = '';
+        controlContainer.className = 'css-1x7s3ct'; 
+        
+        const valueSpan = document.createElement('p');
+        valueSpan.className = 'css-1cwkhm2';
+        controlContainer.appendChild(valueSpan);
+        
+        const sliderWrapper = document.createElement('div');
+        sliderWrapper.className = 'chakra-slider__root css-1ryyl91';
+        sliderWrapper.setAttribute('data-scope', 'slider');
+        sliderWrapper.setAttribute('data-part', 'root');
+        sliderWrapper.setAttribute('data-orientation', 'horizontal');
+        sliderWrapper.style.cssText = '--slider-thumb-width: 10px; --slider-thumb-height: 17px;';
+        
+        const controlTrack = document.createElement('div');
+        controlTrack.className = 'chakra-slider__control css-1ovrc0l';
+        controlTrack.setAttribute('data-scope', 'slider');
+        controlTrack.setAttribute('data-part', 'control');
+        controlTrack.setAttribute('data-orientation', 'horizontal');
+        controlTrack.style.cssText = 'touch-action: none; user-select: none; position: relative;';
+        sliderWrapper.appendChild(controlTrack);
+        
+        const track = document.createElement('div');
+        track.className = 'chakra-slider__track css-1dbmkvp';
+        track.setAttribute('data-scope', 'slider');
+        track.setAttribute('data-part', 'track');
+        track.setAttribute('data-orientation', 'horizontal');
+        track.style.position = 'relative';
+        controlTrack.appendChild(track);
+        
+        const filledTrack = document.createElement('div');
+        filledTrack.className = 'chakra-slider__range css-hlrct6';
+        filledTrack.setAttribute('data-scope', 'slider');
+        filledTrack.setAttribute('data-part', 'range');
+        filledTrack.setAttribute('data-orientation', 'horizontal');
+        filledTrack.style.position = 'absolute';
+        filledTrack.style.left = 'var(--slider-range-start)';
+        filledTrack.style.right = 'var(--slider-range-end)';
+        track.appendChild(filledTrack);
+        
+        const thumb = document.createElement('div');
+        thumb.className = 'chakra-slider__thumb css-p2jxjp';
+        thumb.setAttribute('data-scope', 'slider');
+        thumb.setAttribute('data-part', 'thumb');
+        thumb.setAttribute('data-orientation', 'horizontal');
+        thumb.setAttribute('role', 'slider');
+        thumb.style.position = 'absolute';
+        thumb.style.transform = 'var(--slider-thumb-transform)';
+        thumb.style.insetInlineStart = 'var(--slider-thumb-offset-0)';
+        controlTrack.appendChild(thumb);
+        
+        controlContainer.appendChild(sliderWrapper);
+        row.style.cursor = 'default';
+        
+        function updateSliderUI(val) {
+            const pct = (val - min) / (max - min);
+            const pctStr = (pct * 100) + '%';
+            const offsetStr = `calc(${pct * 100}% - -0.9px)`;
+            const endPctStr = ((1 - pct) * 100) + '%';
+            
+            sliderWrapper.style.setProperty('--slider-thumb-offset-0', offsetStr);
+            sliderWrapper.style.setProperty('--slider-thumb-transform', 'translateX(-50%)');
+            sliderWrapper.style.setProperty('--slider-range-start', '0%');
+            sliderWrapper.style.setProperty('--slider-range-end', endPctStr);
+            
+            valueSpan.textContent = valueFormat(val);
+        }
+        
+        const initialVal = parseInt(localStorage.getItem(storageKey) || defaultValue);
+        updateSliderUI(initialVal);
+        
+        let valAtDragStart = initialVal;
+        let valueHasChangedDuringDrag = false;
+        
+        function handleValueChange(clientX, playSound) {
+            const rect = track.getBoundingClientRect();
+            let pct = (clientX - rect.left) / rect.width;
+            pct = Math.max(0, Math.min(1, pct));
+            
+            let val = min + pct * (max - min);
+            val = Math.round((val - min) / step) * step + min;
+            val = Math.max(min, Math.min(max, val));
+            
+            const currentVal = parseInt(localStorage.getItem(storageKey) || defaultValue);
+            
+            if (val !== currentVal) {
+                localStorage.setItem(storageKey, val.toString());
+                updateSliderUI(val);
+                if (playSound) {
+                    window.postMessage({ type: "MINIBLOX_PLAY_SOUND", sound: "random.click" }, "*");
+                }
+                if (storageKey === 'miniblox_blockhighlight_thickness') {
+                    window.postMessage({ type: "MINIBLOX_REFRESH_BLOCK_HIGHLIGHT" }, "*");
+                }
             }
-        });
-        container.appendChild(row);
+        }
+        
+        let isDragging = false;
+        
+        const onMouseDown = (e) => {
+            isDragging = true;
+            valAtDragStart = parseInt(localStorage.getItem(storageKey) || defaultValue);
+            valueHasChangedDuringDrag = false;
+            
+            const rect = track.getBoundingClientRect();
+            let pct = (e.clientX - rect.left) / rect.width;
+            pct = Math.max(0, Math.min(1, pct));
+            
+            let clickedVal = min + pct * (max - min);
+            clickedVal = Math.round((clickedVal - min) / step) * step + min;
+            clickedVal = Math.max(min, Math.min(max, clickedVal));
+            
+            handleValueChange(e.clientX, clickedVal !== valAtDragStart);
+            
+            document.addEventListener('mousemove', onMouseMove);
+            document.addEventListener('mouseup', onMouseUp);
+        };
+        
+        const onMouseMove = (e) => {
+            if (isDragging) {
+                const currentVal = parseInt(localStorage.getItem(storageKey) || defaultValue);
+                const rect = track.getBoundingClientRect();
+                let pct = (e.clientX - rect.left) / rect.width;
+                pct = Math.max(0, Math.min(1, pct));
+                
+                let targetVal = min + pct * (max - min);
+                targetVal = Math.round((targetVal - min) / step) * step + min;
+                targetVal = Math.max(min, Math.min(max, targetVal));
+                
+                if (targetVal !== currentVal) {
+                    valueHasChangedDuringDrag = true;
+                    handleValueChange(e.clientX, false);
+                }
+            }
+        };
+        
+        const onMouseUp = () => {
+            isDragging = false;
+            document.removeEventListener('mousemove', onMouseMove);
+            document.removeEventListener('mouseup', onMouseUp);
+            
+            if (valueHasChangedDuringDrag) {
+                const finalVal = parseInt(localStorage.getItem(storageKey) || defaultValue);
+                if (finalVal !== valAtDragStart) {
+                    window.postMessage({ type: "MINIBLOX_PLAY_SOUND", sound: "random.click" }, "*");
+                }
+            }
+        };
+        
+        sliderWrapper.addEventListener('mousedown', onMouseDown);
+        
+        const onTouchStart = (e) => {
+            if (!e.touches[0]) return;
+            isDragging = true;
+            valAtDragStart = parseInt(localStorage.getItem(storageKey) || defaultValue);
+            valueHasChangedDuringDrag = false;
+            
+            const rect = track.getBoundingClientRect();
+            let pct = (e.touches[0].clientX - rect.left) / rect.width;
+            pct = Math.max(0, Math.min(1, pct));
+            
+            let clickedVal = min + pct * (max - min);
+            clickedVal = Math.round((clickedVal - min) / step) * step + min;
+            clickedVal = Math.max(min, Math.min(max, clickedVal));
+            handleValueChange(e.touches[0].clientX, clickedVal !== valAtDragStart);
+            document.addEventListener('touchmove', onTouchMove);
+            document.addEventListener('touchend', onTouchEnd);
+        };
+        
+        const onTouchMove = (e) => {
+            if (isDragging && e.touches[0]) {
+                const currentVal = parseInt(localStorage.getItem(storageKey) || defaultValue);
+                const rect = track.getBoundingClientRect();
+                let pct = (e.touches[0].clientX - rect.left) / rect.width;
+                pct = Math.max(0, Math.min(1, pct));
+                
+                let targetVal = min + pct * (max - min);
+                targetVal = Math.round((targetVal - min) / step) * step + min;
+                targetVal = Math.max(min, Math.min(max, targetVal));
+                
+                if (targetVal !== currentVal) {
+                    valueHasChangedDuringDrag = true;
+                    handleValueChange(e.touches[0].clientX, false);
+                }
+            }
+        };
+        
+        const onTouchEnd = () => {
+            isDragging = false;
+            document.removeEventListener('touchmove', onTouchMove);
+            document.removeEventListener('touchend', onTouchEnd);
+            
+            if (valueHasChangedDuringDrag) {
+                const finalVal = parseInt(localStorage.getItem(storageKey) || defaultValue);
+                if (finalVal !== valAtDragStart) {
+                    window.postMessage({ type: "MINIBLOX_PLAY_SOUND", sound: "random.click" }, "*");
+                }
+            }
+        };
+        
+        sliderWrapper.addEventListener('touchstart', onTouchStart, { passive: true });
+        
+        row.refreshUI = () => {
+            const val = parseInt(localStorage.getItem(storageKey) || defaultValue);
+            updateSliderUI(val);
+        };
+        
+        return row;
     }
 
-    updateSwitchUI(row, getValue());
-}
-
-function ensureColorRow(container, template) {
-    const rowId = "blockHighlightColorRow";
-    let row = document.getElementById(rowId);
-    if (row) {
-        const palette = row.querySelector("[data-color-palette]");
-        if (palette && typeof palette.refreshUI === "function") palette.refreshUI();
-        return;
-    }
-
-    row = template.cloneNode(true);
-    row.id = rowId;
-    cleanClonedRow(row, "blockhighlightcolor");
-
-    const switchBtn = row.querySelector('button[role="switch"], [role="switch"]');
-    if (switchBtn && switchBtn.parentElement) {
-        const control = switchBtn.parentElement;
-        control.innerHTML = "";
-        const palette = createColorPalette("miniblox_blockhighlight_color");
-        palette.setAttribute("data-color-palette", "");
-        control.appendChild(palette);
-    }
-
-    const texts = row.querySelectorAll("span, p, div");
-    for (const el of texts) {
-        if (el.children.length === 0 && el.textContent.trim() !== "") {
-            el.textContent = "Block Highlight Color";
-            break;
+    function ensureSliderRow(rowId, labelText, storageKey, suffix, min = 1, max = 4, defaultValue = "1", valueFormat = (val) => val + 'px', step = 1) {
+        let row = document.getElementById(rowId);
+        if (row) {
+            if (typeof row.refreshUI === 'function') {
+                row.refreshUI();
+            }
+        } else {
+            row = createFallbackSliderRow(originalOptionRow, rowId, labelText, storageKey, suffix, min, max, defaultValue, valueFormat, step);
+            if (row) {
+                optionsContainer.appendChild(row);
+            }
         }
     }
-    row.style.cursor = "default";
-    container.appendChild(row);
+    
+    ensureOptionRow('statsViewOptionRow', 'Stats View', 'miniblox_statsview', 'statsview', true);
+    
+    ensureOptionRow('blockHighlightOptionRow', 'Block Highlight', 'miniblox_blockhighlight', 'blockhighlight', true);
+    
+    ensureColorPaletteRow('blockHighlightColorRow', 'Block Highlight Color', 'miniblox_blockhighlight_color', 'blockhighlightcolor');
+
+    ensureSliderRow('blockHighlightThicknessRow', 'Block Highlight Thickness', 'miniblox_blockhighlight_thickness', 'blockhighlightthickness');
+
+    ensureOptionRow('statsViewOptionRow', 'Stats View', 'miniblox_statsview', 'statsview', true);
+    ensureOptionRow('blockHighlightOptionRow', 'Block Highlight', 'miniblox_blockhighlight', 'blockhighlight', true);
+    ensureColorPaletteRow('blockHighlightColorRow', 'Block Highlight Color', 'miniblox_blockhighlight_color', 'blockhighlightcolor');
+    ensureSliderRow('blockHighlightThicknessRow', 'Block Highlight Thickness', 'miniblox_blockhighlight_thickness', 'blockhighlightthickness');
 }
-
-function ensureThicknessRow(container, template) {
-    const rowId = "blockHighlightThicknessRow";
-    let row = document.getElementById(rowId);
-    if (row && typeof row.refreshUI === "function") {
-        row.refreshUI();
-        return;
+setInterval(() => {
+    try {
+        injectStatsBlockHighlightSettings();
+    } catch (e) {
     }
-
-    row = template.cloneNode(true);
-    row.id = rowId;
-    cleanClonedRow(row, "blockhighlightthickness");
-
-    const texts = row.querySelectorAll("span, p, div");
-    for (const el of texts) {
-        if (el.children.length === 0 && el.textContent.trim() !== "") {
-            el.textContent = "Block Highlight Thickness";
-            break;
-        }
-    }
-
-    const switchBtn = row.querySelector('button[role="switch"], [role="switch"]');
-    if (!switchBtn || !switchBtn.parentElement) return;
-
-    const control = switchBtn.parentElement;
-    control.innerHTML = "";
-
-    const valueSpan = document.createElement("p");
-    valueSpan.className = "css-1cwkhm2";
-    control.appendChild(valueSpan);
-
-    const sliderWrapper = document.createElement("div");
-    sliderWrapper.className = "chakra-slider__root css-1ryyl91";
-    sliderWrapper.setAttribute("data-scope", "slider");
-    sliderWrapper.setAttribute("data-part", "root");
-    sliderWrapper.setAttribute("data-orientation", "horizontal");
-    sliderWrapper.style.cssText = "--slider-thumb-width: 10px; --slider-thumb-height: 17px;";
-
-    const trackControl = document.createElement("div");
-    trackControl.className = "chakra-slider__control css-1ovrc0l";
-    trackControl.setAttribute("data-scope", "slider");
-    trackControl.setAttribute("data-part", "control");
-    trackControl.setAttribute("data-orientation", "horizontal");
-    trackControl.style.cssText = "touch-action:none;user-select:none;position:relative;";
-    sliderWrapper.appendChild(trackControl);
-
-    const track = document.createElement("div");
-    track.className = "chakra-slider__track css-1dbmkvp";
-    track.setAttribute("data-scope", "slider");
-    track.setAttribute("data-part", "track");
-    track.setAttribute("data-orientation", "horizontal");
-    track.style.position = "relative";
-    trackControl.appendChild(track);
-
-    const range = document.createElement("div");
-    range.className = "chakra-slider__range css-hlrct6";
-    range.setAttribute("data-scope", "slider");
-    range.setAttribute("data-part", "range");
-    range.setAttribute("data-orientation", "horizontal");
-    range.style.position = "absolute";
-    range.style.left = "var(--slider-range-start)";
-    range.style.right = "var(--slider-range-end)";
-    track.appendChild(range);
-
-    const thumb = document.createElement("div");
-    thumb.className = "chakra-slider__thumb css-p2jxjp";
-    thumb.setAttribute("data-scope", "slider");
-    thumb.setAttribute("data-part", "thumb");
-    thumb.setAttribute("data-orientation", "horizontal");
-    thumb.setAttribute("role", "slider");
-    thumb.style.position = "absolute";
-    thumb.style.transform = "var(--slider-thumb-transform)";
-    thumb.style.insetInlineStart = "var(--slider-thumb-offset-0)";
-    trackControl.appendChild(thumb);
-
-    control.appendChild(sliderWrapper);
-
-    const min = 1, max = 4;
-    const getValue = () => Math.max(min, Math.min(max, parseInt(localStorage.getItem("miniblox_blockhighlight_thickness") || "1")));
-
-    function update(val) {
-        const pct = (val - min) / (max - min);
-        sliderWrapper.style.setProperty("--slider-thumb-offset-0", `calc(${pct * 100}% - -0.9px)`);
-        sliderWrapper.style.setProperty("--slider-thumb-transform", "translateX(-50%)");
-        sliderWrapper.style.setProperty("--slider-range-start", "0%");
-        sliderWrapper.style.setProperty("--slider-range-end", `${(1 - pct) * 100}%`);
-        valueSpan.textContent = `${val}px`;
-    }
-
-    let dragging = false;
-    const setFromX = (clientX, playSound = true) => {
-        const rect = track.getBoundingClientRect();
-        let pct = (clientX - rect.left) / rect.width;
-        pct = Math.max(0, Math.min(1, pct));
-        const val = Math.max(min, Math.min(max, Math.round(min + pct * (max - min))));
-        const current = getValue();
-        if (val !== current) {
-            localStorage.setItem("miniblox_blockhighlight_thickness", String(val));
-            update(val);
-            window.postMessage({ type: "MINIBLOX_REFRESH_BLOCK_HIGHLIGHT" }, "*");
-        }
-    };
-
-    const onMove = e => dragging && setFromX(e.clientX, false);
-    const onUp = () => {
-        dragging = false;
-        document.removeEventListener("mousemove", onMove);
-        document.removeEventListener("mouseup", onUp);
-    };
-    sliderWrapper.addEventListener("mousedown", e => {
-        dragging = true;
-        setFromX(e.clientX);
-        document.addEventListener("mousemove", onMove);
-        document.addEventListener("mouseup", onUp);
-    });
-
-    row.refreshUI = () => update(getValue());
-    row.style.cursor = "default";
-    container.appendChild(row);
-    row.refreshUI();
-}
-
-function injectStatsAndBlockHighlightSettings() {
-    const experimentalSection = getExperimentalSection();
-    if (!experimentalSection) return;
-
-    const originalRow = getOriginalOptionRow(experimentalSection);
-    if (!originalRow) return;
-
-    const section = createSettingsSection();
-    const container = getOptionsContainer(section);
-    if (!container) return;
-
-    ensureToggleRow(container, originalRow, "statsViewOptionRow", "Stats View", "miniblox_statsview", true);
-    ensureToggleRow(container, originalRow, "blockHighlightOptionRow", "Block Highlight", "miniblox_blockhighlight", true);
-    ensureColorRow(container, originalRow);
-    ensureThicknessRow(container, originalRow);
-}
-
-const settingsObserver = new MutationObserver(() => injectStatsAndBlockHighlightSettings());
-settingsObserver.observe(document.documentElement, { childList: true, subtree: true });
-injectStatsAndBlockHighlightSettings();
+}, 500);
